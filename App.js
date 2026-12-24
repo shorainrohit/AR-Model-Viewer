@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
 
 const VIEWER_HTML = `<!doctype html>
 <html>
@@ -32,6 +33,25 @@ window.setModel = function(uri, allowAR) {
   else {v.removeAttribute('ar');}
   v.dismissPoster?.();
 };
+window.setModelBase64 = function(base64, mimeType) {
+  const v=document.getElementById('viewer');
+  try {
+    const binary=atob(base64);
+    const bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+    const blob=new Blob([bytes],{type:mimeType || 'model/gltf-binary'});
+    const objectUrl=URL.createObjectURL(blob);
+    const previous=v.dataset.objectUrl;
+    v.dataset.objectUrl=objectUrl;
+    v.removeAttribute('ar');
+    v.setAttribute('src',objectUrl);
+    if(previous) URL.revokeObjectURL(previous);
+  } catch(err) {
+    document.getElementById('hint').textContent='Could not decode local model: '+err.message;
+  }
+};
+v.addEventListener('load',()=>{document.getElementById('hint').textContent='Model ready • Drag to orbit • Pinch to zoom';});
+v.addEventListener('error',()=>{document.getElementById('hint').textContent='Model failed to load. Try another GLB file.';});
 window.addEventListener('error',e=>{document.getElementById('hint').textContent='Could not load model. Check the URL or file.';});
 </script>
 </body></html>`;
@@ -75,11 +95,17 @@ export default function App() {
         Alert.alert('Unsupported file', 'Choose a .glb or .gltf file.');
         return;
       }
+      if (lowerName.endsWith('.gltf')) {
+        Alert.alert('GLTF limitation', 'For local files, use a self-contained .glb. A .gltf may depend on separate texture and buffer files.');
+        return;
+      }
       setModelName(file.name);
       setLoading(true);
-      injectModel(file.uri, false);
-      setTimeout(() => setLoading(false), 1200);
-      Alert.alert('Model loaded', 'Local model is available in the 3D viewer. For AR placement, use a direct HTTPS model URL.');
+      const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: FileSystem.EncodingType.Base64 });
+      const payload = JSON.stringify(base64);
+      web.current?.injectJavaScript(`window.setModelBase64(${payload}, 'model/gltf-binary'); true;`);
+      setTimeout(() => setLoading(false), 2500);
+      Alert.alert('Loading model', 'The local GLB is being loaded into the 3D viewer. Local-file AR placement is not supported; use a hosted HTTPS model URL for AR.');
     } catch (e) {
       Alert.alert('File error', String(e));
     }

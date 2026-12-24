@@ -1,166 +1,166 @@
-// AR Model Viewer using React Native + Expo + AR + Three.js
-// Clean minimal UI, camera tracking, handles 3D models
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  SafeAreaView, View, Text, TextInput, Pressable, StyleSheet,
+  StatusBar, ActivityIndicator, Alert, Platform
+} from 'react-native';
+import { WebView } from 'react-native-webview';
+import * as DocumentPicker from 'expo-document-picker';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform, Alert } from 'react-native';
-import { GLView, } from 'expo-gl';
-import { ARWorldTrackingConfiguration, ARButton } from 'expo-ar';
-import * as THREE from 'three';
-import { Camera } from 'three';
+const VIEWER_HTML = `<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090b10;color:#fff;font-family:Arial,sans-serif}
+model-viewer{width:100%;height:100%;background:#090b10;--poster-color:#090b10}
+#hint{position:absolute;left:12px;right:12px;bottom:16px;text-align:center;color:#c7cbd4;font-size:12px;pointer-events:none;text-shadow:0 1px 4px #000}
+</style>
+<script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+</head>
+<body>
+<model-viewer id="viewer" camera-controls touch-action="pan-y" shadow-intensity="1"
+  exposure="1" environment-image="neutral" ar ar-modes="scene-viewer webxr"
+  ar-scale="auto" auto-rotate>
+</model-viewer>
+<div id="hint">Load a .glb model using the controls above. Use the AR icon to place supported online models.</div>
+<script>
+window.setModel = function(uri, allowAR) {
+  const v=document.getElementById('viewer');
+  v.removeAttribute('src');
+  v.setAttribute('src',uri);
+  if(allowAR){v.setAttribute('ar','');v.setAttribute('ar-modes','scene-viewer webxr');}
+  else {v.removeAttribute('ar');}
+  v.dismissPoster?.();
+};
+window.addEventListener('error',e=>{document.getElementById('hint').textContent='Could not load model. Check the URL or file.';});
+</script>
+</body></html>`;
 
-// Helper: load GLTF model
-async function loadGLTF(url) {
-  const loader = new THREE.GLTFLoader();
-  // @ts-ignore - GLTFLoader is available via three/examples
-  loader.load(url, (gltf) => {
-    return gltf.scene;
-  });
-  // Return a promise that resolves with the scene
-  return new Promise((resolve) => {
-    const loader = new THREE.GLTFLoader();
-    loader.load(url, (gltf) => {
-      resolve(gltf.scene);
-    });
-  });
-}
+export default function App() {
+  const web = useRef(null);
+  const [url, setUrl] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [modelName, setModelName] = useState('No model loaded');
 
-export default function ARModelViewer() {
-  const [isARSupported, setIsARSupported] = useState(false);
-  const [hasLoadedModel, setHasLoadedModel] = useState(false);
-  const [modelUrl, setModelUrl] = useState('');
-  const glRef = useRef(null);
+  const injectModel = (uri, allowAR) => {
+    const payload = JSON.stringify(uri);
+    web.current?.injectJavaScript(`window.setModel(${payload}, ${allowAR ? 'true' : 'false'}); true;`);
+  };
 
-  // Check if AR is supported
-  useEffect(() => {
-    const checkARSupport = async () => {
-      if (Platform.OS === 'android') {
-        const supported = await ARWorldTrackingConfiguration.isSupportedAsync();
-        setIsARSupported(supported);
-      }
-    };
-    checkARSupport();
-  }, []);
-
-  // Load model when URL changes
-  useEffect(() => {
-    if (modelUrl) {
-      loadGLTF(modelUrl).then((scene) => {
-        // Model loaded - will be rendered in AR
-        setHasLoadedModel(true);
-      }).catch((err) => {
-        console.error('Failed to load model:', err);
-        Alert.alert('Error', 'Failed to load 3D model. Please check the file.');
-      });
+  const loadUrl = () => {
+    const trimmed = url.trim();
+    if (!/^https?:\\/\\/.+\\.(glb|gltf)(\\?.*)?$/i.test(trimmed)) {
+      Alert.alert('Invalid model URL', 'Enter a direct HTTPS/HTTP link ending in .glb or .gltf.');
+      return;
     }
-  }, [modelUrl]);
+    setLoading(true);
+    setModelName(trimmed.split('/').pop().split('?')[0] || 'Online model');
+    injectModel(trimmed, true);
+    setTimeout(() => setLoading(false), 1200);
+  };
 
-  if (!isARSupported) {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.title}>AR Model Viewer</Text>
-        <Text style={styles.subtitle}>AR not fully supported on this device</Text>
-        <Text style={styles.instruction}>This app requires ARCore-enabled Android device (Android 7.0+)</Text>
-      </View>
-    );
-  }
+  const pickFile = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['model/gltf-binary', 'model/gltf+json', 'application/octet-stream'],
+        copyToCacheDirectory: true,
+        multiple: false
+      });
+      if (result.canceled || !result.assets?.length) return;
+      const file = result.assets[0];
+      if (!/\\.(glb|gltf)$/i.test(file.name)) {
+        Alert.alert('Unsupported file', 'Choose a .glb or .gltf file.');
+        return;
+      }
+      setModelName(file.name);
+      setLoading(true);
+      injectModel(file.uri, false);
+      setTimeout(() => setLoading(false), 1200);
+      Alert.alert('Model loaded', 'Local model is available in the 3D viewer. For AR placement, use a direct HTTPS model URL.');
+    } catch (e) {
+      Alert.alert('File error', String(e));
+    }
+  };
 
   return (
-    <View style={styles.container}>
-      {/* AR Scene */}
-      <GLView
-        style={styles.arView}
-        onContextCreate={(gl) => {
-          // Initialize Three.js scene
-          const scene = new THREE.Scene();
-          scene.background = new THREE.Color(0x0a0a0a);
-
-          // Camera
-          const camera = new THREE.PerspectiveCamera(60, gl.drawingBufferWidth / gl.drawingBufferHeight, 0.1, 100);
-          camera.position.set(0, 1.6, 2.5);
-
-          // Light
-          const light = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
-          light.position.set(1, 2, 4);
-          scene.add(light);
-
-          // Ambient light
-          const ambient = new THREE.AmbientLight(0xffffff, 0.4);
-          scene.add(ambient);
-
-          // Load and add model if URL provided
-          if (modelUrl && hasLoadedModel) {
-            // We'll load this dynamically
-          }
-
-          // Handle tap to place model
-          const handleTap = (x, y) => {
-            const raycaster = new THREE.Raycaster();
-            const pointer = new THREE.Vector2(
-              (x / gl.drawingBufferWidth) * 2 - 1,
-              -(y / gl.drawingBufferHeight) * 2 + 1
-            );
-            raycaster.setFromCamera(pointer, camera);
-            
-            // Check for intersection with plane (floor)
-            const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1.5);
-            const intersect = raycaster.ray.intersectPlane(planeZ);
-            
-            if (intersect) {
-              // Create a simple box as placeholder until model loads
-              const geometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-              const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
-              const mesh = new THREE.Mesh(geometry, material);
-              
-              if (intersect) {
-                mesh.position.copy(intersect);
-                scene.add(mesh);
-              }
-            }
-          };
-
-          // Tap gesture handling would go here
-          // For now, we'll just render the scene
-          
-          // Render loop
-          const renderer = new THREE.WebGLRenderer({ gl, antialias: true, alpha: true });
-          renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight);
-          
-          renderer.setAnimationLoop(() => {
-            renderer.render(scene, camera);
-          });
-        }}
-        onContextRestored={() => {}}
-        onContextLost={() => {}}
-      />
-
-      {/* Minimal UI Overlay */}
-      <View style={styles.overlay}>
-        <View style={styles.topBar}>
-          <Text style={styles.title}>AR Model Viewer</Text>
-          <Text style={styles.subtitle}>Tap screen to place model</Text>
+    <SafeAreaView style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor="#090b10" />
+      <View style={styles.header}>
+        <View style={styles.brandRow}>
+          <View style={styles.mark}><Text style={styles.markText}>AR</Text></View>
+          <View style={{flex:1}}>
+            <Text style={styles.title}>AR MODEL VIEWER</Text>
+            <Text style={styles.subtitle}>GLB / GLTF • REAL-WORLD AR</Text>
+          </View>
         </View>
-
-        {/* Model info / Controls */}
-        <View style={styles.controls}>
-          <Text style={styles.instruction}>Instructions:</Text>
-          <Text style={styles.controlText}>1. Point camera at surface</Text>
-          <Text style={styles.controlText}>2. Tap to place model</Text>
-          <Text style={styles.controlText}>3. Drag to rotate</Text>
+        <Text style={styles.fileName} numberOfLines={1}>{modelName}</Text>
+        <View style={styles.urlRow}>
+          <TextInput
+            value={url}
+            onChangeText={setUrl}
+            placeholder="Paste direct .glb / .gltf URL"
+            placeholderTextColor="#747b89"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            style={styles.input}
+            returnKeyType="go"
+            onSubmitEditing={loadUrl}
+          />
+          <Pressable style={styles.loadButton} onPress={loadUrl}>
+            <Text style={styles.loadText}>LOAD</Text>
+          </Pressable>
         </View>
-
-        {/* Load Model Button */}
-        <TouchableOpacity style={styles.loadBtn} onPress={selectModel}>
-          <Text style={styles.loadBtnText}>Load 3D Model</Text>
-        </TouchableOpacity>
+        <View style={styles.actionRow}>
+          <Pressable style={styles.fileButton} onPress={pickFile}>
+            <Text style={styles.fileButtonText}>＋  Choose model from device</Text>
+          </Pressable>
+        </View>
       </View>
-    </View>
+      <View style={styles.viewer}>
+        <WebView
+          ref={web}
+          source={{html: VIEWER_HTML, baseUrl: 'https://localhost'}}
+          originWhitelist={['*']}
+          javaScriptEnabled
+          domStorageEnabled
+          allowFileAccess
+          allowFileAccessFromFileURLs
+          allowUniversalAccessFromFileURLs
+          mixedContentMode="always"
+          setSupportMultipleWindows={false}
+          onLoadEnd={() => setLoading(false)}
+          onError={() => {setLoading(false); Alert.alert('Viewer error', 'The 3D viewer could not be initialized.');}}
+          style={styles.web}
+        />
+        {loading && <View style={styles.loading}><ActivityIndicator size="large" color="#ff7900" /></View>}
+      </View>
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Drag to orbit  •  Pinch to zoom  •  AR works with compatible ARCore devices</Text>
+      </View>
+    </SafeAreaView>
   );
 }
 
-// Select model from device or example
-async function selectModel() {
-  // For now, use a sample model URL
-  // User would replace this with their own model path
-  const sampleUrl = "https://cdn.jsdelivr.net/npm/@google/model-viewer@3.0.3/examples/models/Astronaut.glb";
-  setModelUrl(sampleUrl);
-}
+const styles = StyleSheet.create({
+  root:{flex:1,backgroundColor:'#090b10'},
+  header:{paddingHorizontal:16,paddingTop:12,paddingBottom:12,backgroundColor:'#11151d',borderBottomWidth:1,borderBottomColor:'#252b36'},
+  brandRow:{flexDirection:'row',alignItems:'center',gap:12},
+  mark:{width:42,height:42,borderRadius:12,backgroundColor:'#ff7900',alignItems:'center',justifyContent:'center'},
+  markText:{fontSize:17,fontWeight:'900',color:'#111'},
+  title:{color:'#fff',fontSize:15,fontWeight:'900',letterSpacing:1.2},
+  subtitle:{color:'#8992a1',fontSize:10,letterSpacing:1.1,marginTop:3},
+  fileName:{color:'#b9c0cb',fontSize:11,marginTop:12,marginBottom:8},
+  urlRow:{flexDirection:'row',gap:8},
+  input:{flex:1,minWidth:0,height:46,borderRadius:10,backgroundColor:'#090d14',borderWidth:1,borderColor:'#303846',paddingHorizontal:12,color:'#fff',fontSize:13},
+  loadButton:{height:46,paddingHorizontal:17,borderRadius:10,backgroundColor:'#ff7900',alignItems:'center',justifyContent:'center'},
+  loadText:{color:'#111',fontSize:12,fontWeight:'900',letterSpacing:0.8},
+  actionRow:{marginTop:9},
+  fileButton:{height:40,borderRadius:9,borderWidth:1,borderColor:'#3a424f',alignItems:'center',justifyContent:'center'},
+  fileButtonText:{color:'#e3e7ee',fontSize:12,fontWeight:'700'},
+  viewer:{flex:1,overflow:'hidden'},
+  web:{flex:1,backgroundColor:'#090b10'},
+  loading:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'#090b1077',alignItems:'center',justifyContent:'center'},
+  footer:{paddingHorizontal:10,paddingVertical:10,borderTopWidth:1,borderTopColor:'#252b36',backgroundColor:'#11151d'},
+  footerText:{textAlign:'center',fontSize:10,color:'#929baa'}
+});

@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "AR Model Viewer",
+    "slug": "ar-model-viewer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": false,
+    "android": {
+      "package": "com.shorainrohit.armodelviewer",
+      "versionCode": 1,
+      "permissions": ["CAMERA"]
+    }
+  }
+}

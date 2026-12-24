@@ -9,7 +9,13 @@
     "android": {
       "package": "com.shorainrohit.armodelviewer",
       "versionCode": 1,
-      "permissions": ["CAMERA"]
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "splash": {
+      "backgroundColor": "#090b10",
+      "resizeMode": "contain"
     }
   }
 }

@@ -49,7 +49,9 @@ export default function App() {
 
   const loadUrl = () => {
     const trimmed = url.trim();
-    if (!/^https?:\\/\\/.+\\.(glb|gltf)(\\?.*)?$/i.test(trimmed)) {
+    const cleanUrl = trimmed.split('?')[0].toLowerCase();
+    const isHttp = trimmed.startsWith('https://') || trimmed.startsWith('http://');
+    if (!isHttp || !(cleanUrl.endsWith('.glb') || cleanUrl.endsWith('.gltf'))) {
       Alert.alert('Invalid model URL', 'Enter a direct HTTPS/HTTP link ending in .glb or .gltf.');
       return;
     }
@@ -68,7 +70,8 @@ export default function App() {
       });
       if (result.canceled || !result.assets?.length) return;
       const file = result.assets[0];
-      if (!/\\.(glb|gltf)$/i.test(file.name)) {
+      const lowerName = file.name.toLowerCase();
+      if (!(lowerName.endsWith('.glb') || lowerName.endsWith('.gltf'))) {
         Alert.alert('Unsupported file', 'Choose a .glb or .gltf file.');
         return;
       }

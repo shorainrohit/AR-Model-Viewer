@@ -41,6 +41,7 @@ window.setModelBase64 = function(base64, mimeType) {
     for(let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
     const blob=new Blob([bytes],{type:mimeType || 'model/gltf-binary'});
     const objectUrl=URL.createObjectURL(blob);
+    document.getElementById('hint').textContent='Loading local GLB…';
     const previous=v.dataset.objectUrl;
     v.dataset.objectUrl=objectUrl;
     v.removeAttribute('ar');
@@ -105,7 +106,7 @@ export default function App() {
       const payload = JSON.stringify(base64);
       web.current?.injectJavaScript(`window.setModelBase64(${payload}, 'model/gltf-binary'); true;`);
       setTimeout(() => setLoading(false), 2500);
-      Alert.alert('Loading model', 'The local GLB is being loaded into the 3D viewer. Local-file AR placement is not supported; use a hosted HTTPS model URL for AR.');
+
     } catch (e) {
       Alert.alert('File error', String(e));
     }

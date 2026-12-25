@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Native Android AR APK
 
 on:
   workflow_dispatch:
@@ -7,35 +7,42 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   build-apk:
-    name: Build standalone Android APK
+    name: Build native ARCore APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Install dependencies
-        run: npm install
-      - name: Generate Android project
-        run: npx expo prebuild --platform android --no-install
-      - name: Set up Java
+
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+
+      - name: Install Gradle 9.9.2
+        run: |
+          curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-9.9.2-bin.zip" --output "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-9.9.2/bin" >> "$GITHUB_PATH"
+
       - name: Build release APK
-        working-directory: android
-        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+        run: gradle -p android-native --no-daemon --stacktrace clean assembleRelease
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ar-model-viewer-apk
-          path: android/app/build/outputs/apk/release/*.apk
+          name: ar-model-viewer-native-apk
+          path: android-native/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14

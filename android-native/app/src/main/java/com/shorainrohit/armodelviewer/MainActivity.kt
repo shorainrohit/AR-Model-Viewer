@@ -1,6 +1,10 @@
 package com.shorainrohit.armodelviewer
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -56,13 +60,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.ar.core.Anchor
+import com.google.ar.core.AugmentedImage
 import com.google.ar.core.Config
+import com.google.ar.core.Pose
 import com.google.ar.core.Frame
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
 import com.google.ar.core.Session
 import io.github.sceneview.ar.ARSceneView
-import io.github.sceneview.ar.placementHit
 import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.model.ModelInstance
@@ -75,6 +80,75 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+
+
+private const val MARKER_NAME = "SHORAA_ORANGE_FLOOR_MARKER"
+private const val MARKER_WIDTH_METERS = 0.20f
+
+/**
+ * High-contrast asymmetric image target. Keep this pattern in sync with
+ * android-native/app/src/main/assets/SHORAA_AR_MARKER.svg.
+ */
+private fun createShoraaMarkerBitmap(): Bitmap {
+    val rows = listOf(
+        "111111110011011111111",
+        "100000101010111000001",
+        "101110111111001011101",
+        "101110111101111011101",
+        "101110111001001011101",
+        "100000111011111000001",
+        "111111101100111111111",
+        "110000101000110000010",
+        "010010101111011011010",
+        "000000011101001111001",
+        "101111010001101111010",
+        "101001001001001110001",
+        "001000010110010001100",
+        "000100100000110100000",
+        "111111101111010000000",
+        "100000110010110100001",
+        "101110111100001010110",
+        "101110110000000100110",
+        "101110100111100111000",
+        "100000100001110011001",
+        "111111100110100000011"
+    )
+    val bitmap = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(android.graphics.Color.WHITE)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    paint.color = android.graphics.Color.rgb(252, 116, 0)
+    canvas.drawRoundRect(RectF(8f, 8f, 504f, 504f), 14f, 14f, paint)
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawRect(28f, 28f, 484f, 484f, paint)
+    paint.color = android.graphics.Color.BLACK
+    canvas.drawRect(40f, 40f, 472f, 472f, paint)
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawRect(54f, 54f, 458f, 458f, paint)
+    val cell = 18f
+    val start = 67f
+    paint.color = android.graphics.Color.BLACK
+    rows.forEachIndexed { y, row ->
+        row.forEachIndexed { x, value ->
+            if (value == '1') {
+                val left = start + x * cell
+                val top = start + y * cell
+                canvas.drawRect(left, top, left + cell, top + cell, paint)
+            }
+        }
+    }
+    // Brand centre badge, identical position and colours to the printable SVG.
+    paint.color = android.graphics.Color.rgb(252, 116, 0)
+    canvas.drawRect(202f, 202f, 310f, 310f, paint)
+    paint.color = android.graphics.Color.BLACK
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 14f
+    canvas.drawLine(230f, 284f, 256f, 226f, paint)
+    canvas.drawLine(256f, 226f, 282f, 284f, paint)
+    canvas.strokeWidth = 12f
+    canvas.drawLine(242f, 264f, 270f, 264f, paint)
+    return bitmap
+}
 
 private val Orange = Color(0xFFFC7400)
 private val Background = Color(0xFF090B10)
@@ -253,7 +327,7 @@ private fun HomeScreen(
         Spacer(Modifier.height(8.dp))
         Text("Place your model in the real world.", fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
         Text(
-            "Scan a floor or table, tap once to place your model, then walk around it. The model is anchored to the room, not the camera.",
+            "Print the SHORAA marker at exactly 20 cm wide, place it flat on the floor, then scan it. Your model appears above the marker and stays anchored to its location.",
             color = Muted,
             fontSize = 14.sp,
             lineHeight = 21.sp
@@ -310,10 +384,10 @@ private fun HomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("HOW PLACEMENT WORKS", color = Orange, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("1. Move the phone slowly until detected floor or table planes appear.")
-                Text("2. Tap the surface where the model should stand.")
-                Text("3. Walk around it. It stays attached to its ARCore world anchor while tracking is maintained.")
-                Text("4. Use Reset placement to move it somewhere else.")
+                Text("1. Print the included SHORAA marker at 100% scale (20 cm wide).")
+                Text("2. Place the marker flat on the floor and scan it with the camera.")
+                Text("3. The model appears above the marker. Walk around it; ARCore keeps its marker-relative anchor.")
+                Text("4. Move the marker only if you want to move the model; use Reset marker to scan again.")
                 Text("The GLB's authored local rotation and scale are left untouched. Correct real-world size depends on exporting the model in metres.")
             }
         }
@@ -371,75 +445,55 @@ private fun ARPlacementScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-
+    val context = LocalContext.current
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
     val modelState = rememberLocalModelState(modelLoader, modelFile)
-    val latestFrame = remember { AtomicReference<Frame?>(null) }
-    val latestSession = remember { AtomicReference<Session?>(null) }
     var placedAnchor by remember { mutableStateOf<Anchor?>(null) }
-    var status by remember { mutableStateOf("Move the phone slowly to find a floor or table.") }
+    var status by remember { mutableStateOf("Scan the printed SHORAA marker (20 cm wide).") }
     var trackingMessage by remember { mutableStateOf<String?>(null) }
+    var markerSeen by remember { mutableStateOf(false) }
 
     val latestAnchor by rememberUpdatedState(placedAnchor)
     DisposableEffect(Unit) {
-        onDispose {
-            latestAnchor?.detach()
-            latestFrame.set(null)
-            latestSession.set(null)
-        }
+        onDispose { latestAnchor?.detach() }
     }
-
-    val tapListener = rememberOnGestureListener(
-        onSingleTapConfirmed = { event, touchedNode ->
-            if (touchedNode != null) return@rememberOnGestureListener
-            if (modelState !is LocalModelState.Ready) {
-                status = "The model is still loading. Try again when it is ready."
-                return@rememberOnGestureListener
-            }
-            val frame = latestFrame.get()
-            if (frame == null || frame.camera.trackingState != TrackingState.TRACKING) {
-                status = "AR tracking is not ready. Move the phone slowly and try again."
-                return@rememberOnGestureListener
-            }
-            val session = latestSession.get()
-            if (session == null) {
-                status = "AR session is not ready. Wait for the camera to start tracking."
-                return@rememberOnGestureListener
-            }
-            val hit = placementHit(
-                frame,
-                event.x,
-                event.y,
-                instantPlacement = false
-            )
-            // A session anchor is world-space. HitResult.createAnchor() instead creates an
-            // anchor associated with the detected trackable plane.
-            val anchor = hit?.let { result ->
-                runCatching { session.createAnchor(result.hitPose) }.getOrNull()
-            }
-
-            if (anchor != null) {
-                placedAnchor?.detach()
-                placedAnchor = anchor
-                status = "Placed. Walk around the model; it is attached to a world anchor."
-            } else {
-                status = "No detected surface at that point. Aim at a visible plane and tap again."
-            }
-        }
-    )
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         ARSceneView(
             modifier = Modifier.fillMaxSize(),
             engine = engine,
             modelLoader = modelLoader,
-            planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
-            planeRenderer = placedAnchor == null,
-            onSessionUpdated = { session, frame ->
-                latestSession.set(session)
-                latestFrame.set(frame)
-                if (frame.camera.trackingState == TrackingState.TRACKING) trackingMessage = null
+            planeFindingMode = Config.PlaneFindingMode.DISABLED,
+            planeRenderer = false,
+            sessionConfiguration = { session, config ->
+                val database = AugmentedImageDatabase(session)
+                database.addImage(MARKER_NAME, createShoraaMarkerBitmap(), MARKER_WIDTH_METERS)
+                config.augmentedImageDatabase = database
+                config.planeFindingMode = Config.PlaneFindingMode.DISABLED
+            },
+            onSessionUpdated = { _, frame ->
+                if (frame.camera.trackingState == TrackingState.TRACKING) {
+                    trackingMessage = null
+                }
+                val image = frame.getUpdatedTrackables(AugmentedImage::class.java)
+                    .firstOrNull { it.name == MARKER_NAME }
+                if (image != null && image.trackingState == TrackingState.TRACKING) {
+                    markerSeen = true
+                    if (placedAnchor == null &&
+                        image.trackingMethod == AugmentedImage.TrackingMethod.FULL_TRACKING
+                    ) {
+                        val modelPose = image.centerPose.compose(Pose.makeTranslation(0f, 0.006f, 0f))
+                        placedAnchor = runCatching { image.createAnchor(modelPose) }.getOrNull()
+                        status = if (placedAnchor != null) {
+                            "Marker locked. Model anchored 6 mm above its surface. Walk around it."
+                        } else {
+                            "Marker detected, but anchor creation failed. Keep the marker visible and retry."
+                        }
+                    } else if (placedAnchor == null) {
+                        status = "Marker recognised. Hold the phone steady while ARCore locks its pose…"
+                    }
+                }
             },
             onTrackingFailureChanged = { reason: TrackingFailureReason? ->
                 trackingMessage = reason?.name?.lowercase()?.replace('_', ' ')
@@ -448,21 +502,17 @@ private fun ARPlacementScreen(
                 status = "AR session failed: ${error.message ?: error.javaClass.simpleName}"
             },
             onSessionPaused = {
-                latestFrame.set(null)
-            },
-            onGestureListener = tapListener
+                if (placedAnchor == null) markerSeen = false
+            }
         ) {
             val ready = modelState as? LocalModelState.Ready
             val anchor = placedAnchor
             if (ready != null && anchor != null) {
                 key(anchor) {
                     AnchorNode(anchor = anchor) {
-                        // No scaleToUnits, rotation or centerOrigin override: keep the GLB's
-                        // own node hierarchy, authored orientation and exported real-world size.
-                        ModelNode(
-                            modelInstance = ready.instance,
-                            autoAnimate = false
-                        )
+                        // The GLB hierarchy, authored rotation and exported scale are preserved.
+                        // For floor contact, author the Maya pivot at the bottom centre of the asset.
+                        ModelNode(modelInstance = ready.instance, autoAnimate = false)
                     }
                 }
             }
@@ -478,7 +528,7 @@ private fun ARPlacementScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("AR MODEL VIEWER", color = Orange, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("SHORAA MARKER AR", color = Orange, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Text(modelFile.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 TextButton(onClick = onBack) { Text("CLOSE", color = Color.White, fontWeight = FontWeight.Bold) }
@@ -498,7 +548,7 @@ private fun ARPlacementScreen(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     val modelStatus = when (modelState) {
                         LocalModelState.Loading -> "Loading GLB…"
-                        is LocalModelState.Ready -> "Model ready • Tap a detected surface to place"
+                        is LocalModelState.Ready -> if (placedAnchor == null) "Model ready • Scan marker" else "Model anchored to marker"
                         is LocalModelState.Failed -> "Model could not be loaded"
                     }
                     Text(modelStatus, color = Orange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -508,21 +558,15 @@ private fun ARPlacementScreen(
                         fontSize = 12.sp,
                         lineHeight = 17.sp
                     )
-                    if (placedAnchor != null) {
-                        Text(
-                            "WALK-AROUND TIP: Step back about 1–1.5 m, then move your phone and body sideways in a semicircle. Rotating your wrist in one spot will not show the model's sides.",
-                            color = Color(0xFFFFD2B0),
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    } else {
-                        Text(
-                            "For a stable test, place on a hard floor or rigid table in good light. Avoid beds, cushions and moving fabric.",
-                            color = Muted,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp
-                        )
-                    }
+                    Text(
+                        if (placedAnchor != null)
+                            "Marker tracking can continue from its last known pose after it leaves view. Keep the room well lit and move slowly."
+                        else
+                            "Show the complete 20 cm marker in the camera. Keep it flat, still, clean and well lit.",
+                        color = Color(0xFFFFD2B0),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -530,13 +574,14 @@ private fun ARPlacementScreen(
                     onClick = {
                         placedAnchor?.detach()
                         placedAnchor = null
-                        status = "Placement reset. Aim at a detected plane and tap."
+                        markerSeen = false
+                        status = "Reset. Scan the printed SHORAA marker again."
                     },
                     enabled = placedAnchor != null,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Orange, contentColor = Color.Black)
                 ) {
-                    Text("RESET PLACEMENT", fontWeight = FontWeight.Black)
+                    Text("RESET MARKER", fontWeight = FontWeight.Black)
                 }
             }
         }

@@ -73,6 +73,9 @@ import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
+import io.github.sceneview.math.Position
+import io.github.sceneview.math.Rotation
+import io.github.sceneview.math.Scale
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberModelLoader
 import kotlinx.coroutines.Dispatchers
@@ -454,6 +457,11 @@ private fun ARPlacementScreen(
     var status by remember { mutableStateOf("Scan the SHORAA marker at any practical size.") }
     var trackingMessage by remember { mutableStateOf<String?>(null) }
     var markerSeen by remember { mutableStateOf(false) }
+    var modelScale by remember { mutableStateOf(0.5f) }
+    var modelRotation by remember { mutableStateOf(0f) }
+    var modelHeight by remember { mutableStateOf(0.01f) }
+    var modelOffsetX by remember { mutableStateOf(0f) }
+    var modelOffsetZ by remember { mutableStateOf(0f) }
 
     val latestAnchor by rememberUpdatedState(placedAnchor)
     DisposableEffect(Unit) {
@@ -515,7 +523,7 @@ private fun ARPlacementScreen(
                     AnchorNode(anchor = anchor) {
                         // The GLB hierarchy, authored rotation and exported scale are preserved.
                         // For floor contact, author the Maya pivot at the bottom centre of the asset.
-                        ModelNode(modelInstance = ready.instance, autoAnimate = false)
+                        ModelNode(modelInstance = ready.instance, autoAnimate = false, centerOrigin = Position(0f, -1f, 0f), position = Position(modelOffsetX, modelHeight, modelOffsetZ), rotation = Rotation(0f, modelRotation, 0f), scale = Scale(modelScale))
                     }
                 }
             }

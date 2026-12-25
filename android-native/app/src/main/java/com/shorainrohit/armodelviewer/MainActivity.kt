@@ -573,11 +573,47 @@ private fun ARPlacementScreen(
                         if (placedAnchor != null)
                             "Marker tracking can continue from its last known pose after it leaves view. Keep the room well lit and move slowly."
                         else
-                            "Show the complete marker in the camera. Its physical size is estimated automatically; keep it flat, still, clean and well lit.",
+                            "Use the supplied marker at 20 cm wide. Keep the complete image flat, still, in focus and well lit; it should fill at least a quarter of the camera view.",
                         color = Color(0xFFFFD2B0),
                         fontSize = 11.sp,
                         lineHeight = 16.sp
                     )
+                }
+            }
+            Surface(color = Color(0xEE10141C), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("MODEL SCALE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2f×", modelScale), color = Orange, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Slider(value = modelScale, onValueChange = { modelScale = it }, valueRange = 0.05f..2f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("ROTATION", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("${modelRotation.toInt()}°", color = Orange, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Slider(value = modelRotation, onValueChange = { modelRotation = it }, valueRange = 0f..360f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("HEIGHT", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2f m", modelHeight), color = Orange, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Slider(value = modelHeight, onValueChange = { modelHeight = it }, valueRange = 0f..1f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("OFFSET X", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2f m", modelOffsetX), color = Orange, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Slider(value = modelOffsetX, onValueChange = { modelOffsetX = it }, valueRange = -1f..1f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("OFFSET Z", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(String.format("%.2f m", modelOffsetZ), color = Orange, fontSize = 11.sp)
+                    }
+                    androidx.compose.material3.Slider(value = modelOffsetZ, onValueChange = { modelOffsetZ = it }, valueRange = -1f..1f)
+                    TextButton(onClick = {
+                        modelScale = 0.5f
+                        modelRotation = 0f
+                        modelHeight = 0.01f
+                        modelOffsetX = 0f
+                        modelOffsetZ = 0f
+                    }) { Text("RESET MODEL ADJUSTMENTS", color = Orange, fontSize = 10.sp) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

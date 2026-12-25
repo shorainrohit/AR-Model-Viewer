@@ -146,7 +146,7 @@ private fun createShoraaMarkerBitmap(): Bitmap {
     paint.strokeWidth = 14f
     canvas.drawLine(230f, 284f, 256f, 226f, paint)
     canvas.drawLine(256f, 226f, 282f, 284f, paint)
-    canvas.strokeWidth = 12f
+    paint.strokeWidth = 12f
     canvas.drawLine(242f, 264f, 270f, 264f, paint)
     return bitmap
 }

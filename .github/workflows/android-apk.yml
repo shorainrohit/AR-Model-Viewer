@@ -22,13 +22,17 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform
+      # GitHub's Ubuntu runner already includes Android SDK command-line tools.
+      # Avoid the retired "tools" package requested by some setup-android action versions.
+      - name: Configure Android SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          echo "${ANDROID_HOME:-/usr/local/lib/android/sdk}/platform-tools" >> "$GITHUB_PATH"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" "platform-tools"
 
       - name: Install Gradle 9.9.2
         run: |
@@ -36,13 +40,15 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-9.9.2/bin" >> "$GITHUB_PATH"
 
-      - name: Build release APK
-        run: gradle -p android-native --no-daemon --stacktrace clean assembleRelease
+      # Debug APKs are signed automatically with the runner's debug key and can be
+      # installed directly for device testing. This is not a Play Store release build.
+      - name: Build installable debug APK
+        run: gradle -p android-native --no-daemon --stacktrace clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ar-model-viewer-native-apk
-          path: android-native/app/build/outputs/apk/release/*.apk
+          path: android-native/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

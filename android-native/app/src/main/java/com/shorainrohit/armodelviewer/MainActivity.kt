@@ -487,7 +487,7 @@ private fun ARPlacementScreen(
                         val modelPose = image.centerPose.compose(Pose.makeTranslation(0f, 0.006f, 0f))
                         // Create a session-owned world anchor from the marker's world pose.
                         // Do not parent the model to the camera or continually copy the image pose.
-                        placedAnchor = runCatching { session.createAnchor(modelPose) }.getOrNull()
+                        placedAnchor = runCatching { image.createAnchor(modelPose) }.getOrNull()
                         status = if (placedAnchor != null) {
                             "Marker locked. Model anchored just above its surface. Walk around it."
                         } else {

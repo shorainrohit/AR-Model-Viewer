@@ -84,6 +84,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 
 private const val MARKER_NAME = "SHORAA_ORANGE_FLOOR_MARKER"
+private const val MARKER_WIDTH_METERS = 0.20f
 
 /**
  * High-contrast asymmetric image target. Keep this pattern in sync with
@@ -468,7 +469,7 @@ private fun ARPlacementScreen(
             planeRenderer = false,
             sessionConfiguration = { session, config ->
                 val database = AugmentedImageDatabase(session)
-                database.addImage(MARKER_NAME, createShoraaMarkerBitmap())
+                database.addImage(MARKER_NAME, createShoraaMarkerBitmap(), MARKER_WIDTH_METERS)
                 config.augmentedImageDatabase = database
                 config.planeFindingMode = Config.PlaneFindingMode.DISABLED
             },

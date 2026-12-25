@@ -121,13 +121,13 @@ private fun createShoraaMarkerBitmap(): Bitmap {
     canvas.drawRoundRect(RectF(8f, 8f, 504f, 504f), 14f, 14f, paint)
     paint.color = android.graphics.Color.WHITE
     canvas.drawRect(28f, 28f, 484f, 484f, paint)
-    paint.color = android.graphics.Color.BLACK
+    paint.color = android.graphics.Color.rgb(9, 11, 16)
     canvas.drawRect(40f, 40f, 472f, 472f, paint)
     paint.color = android.graphics.Color.WHITE
     canvas.drawRect(54f, 54f, 458f, 458f, paint)
     val cell = 18f
     val start = 67f
-    paint.color = android.graphics.Color.BLACK
+    paint.color = android.graphics.Color.rgb(9, 11, 16)
     rows.forEachIndexed { y, row ->
         row.forEachIndexed { x, value ->
             if (value == '1') {
@@ -140,7 +140,7 @@ private fun createShoraaMarkerBitmap(): Bitmap {
     // Brand centre badge, identical position and colours to the printable SVG.
     paint.color = android.graphics.Color.rgb(252, 116, 0)
     canvas.drawRect(202f, 202f, 310f, 310f, paint)
-    paint.color = android.graphics.Color.BLACK
+    paint.color = android.graphics.Color.rgb(9, 11, 16)
     paint.style = Paint.Style.STROKE
     paint.strokeWidth = 14f
     canvas.drawLine(230f, 284f, 256f, 226f, paint)
@@ -472,7 +472,7 @@ private fun ARPlacementScreen(
                 config.augmentedImageDatabase = database
                 config.planeFindingMode = Config.PlaneFindingMode.DISABLED
             },
-            onSessionUpdated = { _, frame ->
+            onSessionUpdated = { session, frame ->
                 if (frame.camera.trackingState == TrackingState.TRACKING) {
                     trackingMessage = null
                 }
@@ -484,7 +484,9 @@ private fun ARPlacementScreen(
                         image.trackingMethod == AugmentedImage.TrackingMethod.FULL_TRACKING
                     ) {
                         val modelPose = image.centerPose.compose(Pose.makeTranslation(0f, 0.006f, 0f))
-                        placedAnchor = runCatching { image.createAnchor(modelPose) }.getOrNull()
+                        // Create a session-owned world anchor from the marker's world pose.
+                        // Do not parent the model to the camera or continually copy the image pose.
+                        placedAnchor = runCatching { session.createAnchor(modelPose) }.getOrNull()
                         status = if (placedAnchor != null) {
                             "Marker locked. Model anchored just above its surface. Walk around it."
                         } else {

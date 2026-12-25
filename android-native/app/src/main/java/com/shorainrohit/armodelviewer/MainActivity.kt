@@ -84,7 +84,6 @@ import java.util.concurrent.atomic.AtomicReference
 
 
 private const val MARKER_NAME = "SHORAA_ORANGE_FLOOR_MARKER"
-private const val MARKER_WIDTH_METERS = 0.20f
 
 /**
  * High-contrast asymmetric image target. Keep this pattern in sync with
@@ -328,7 +327,7 @@ private fun HomeScreen(
         Spacer(Modifier.height(8.dp))
         Text("Place your model in the real world.", fontSize = 27.sp, fontWeight = FontWeight.Bold, lineHeight = 33.sp)
         Text(
-            "Print the SHORAA marker at exactly 20 cm wide, place it flat on the floor, then scan it. Your model appears above the marker and stays anchored to its location.",
+            "Display or print the SHORAA marker at any practical size, place it flat and scan the complete image. ARCore estimates its physical size. Your model appears above the marker and stays anchored to its location.",
             color = Muted,
             fontSize = 14.sp,
             lineHeight = 21.sp
@@ -385,7 +384,7 @@ private fun HomeScreen(
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("HOW PLACEMENT WORKS", color = Orange, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                Text("1. Print the included SHORAA marker at 100% scale (20 cm wide).")
+                Text("1. Display or print the included SHORAA marker at a practical size; no fixed dimensions are required.")
                 Text("2. Place the marker flat on the floor and scan it with the camera.")
                 Text("3. The model appears above the marker. Walk around it; ARCore keeps its marker-relative anchor.")
                 Text("4. Move the marker only if you want to move the model; use Reset marker to scan again.")
@@ -451,7 +450,7 @@ private fun ARPlacementScreen(
     val modelLoader = rememberModelLoader(engine)
     val modelState = rememberLocalModelState(modelLoader, modelFile)
     var placedAnchor by remember { mutableStateOf<Anchor?>(null) }
-    var status by remember { mutableStateOf("Scan the printed SHORAA marker (20 cm wide).") }
+    var status by remember { mutableStateOf("Scan the SHORAA marker at any practical size.") }
     var trackingMessage by remember { mutableStateOf<String?>(null) }
     var markerSeen by remember { mutableStateOf(false) }
 
@@ -469,7 +468,7 @@ private fun ARPlacementScreen(
             planeRenderer = false,
             sessionConfiguration = { session, config ->
                 val database = AugmentedImageDatabase(session)
-                database.addImage(MARKER_NAME, createShoraaMarkerBitmap(), MARKER_WIDTH_METERS)
+                database.addImage(MARKER_NAME, createShoraaMarkerBitmap())
                 config.augmentedImageDatabase = database
                 config.planeFindingMode = Config.PlaneFindingMode.DISABLED
             },
@@ -487,7 +486,7 @@ private fun ARPlacementScreen(
                         val modelPose = image.centerPose.compose(Pose.makeTranslation(0f, 0.006f, 0f))
                         placedAnchor = runCatching { image.createAnchor(modelPose) }.getOrNull()
                         status = if (placedAnchor != null) {
-                            "Marker locked. Model anchored 6 mm above its surface. Walk around it."
+                            "Marker locked. Model anchored just above its surface. Walk around it."
                         } else {
                             "Marker detected, but anchor creation failed. Keep the marker visible and retry."
                         }
@@ -563,7 +562,7 @@ private fun ARPlacementScreen(
                         if (placedAnchor != null)
                             "Marker tracking can continue from its last known pose after it leaves view. Keep the room well lit and move slowly."
                         else
-                            "Show the complete 20 cm marker in the camera. Keep it flat, still, clean and well lit.",
+                            "Show the complete marker in the camera. Its physical size is estimated automatically; keep it flat, still, clean and well lit.",
                         color = Color(0xFFFFD2B0),
                         fontSize = 11.sp,
                         lineHeight = 16.sp

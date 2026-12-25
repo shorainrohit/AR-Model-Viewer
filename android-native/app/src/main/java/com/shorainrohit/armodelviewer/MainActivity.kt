@@ -63,7 +63,7 @@ import com.google.ar.core.TrackingState
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.arcore.createAnchorOrNull
 import io.github.sceneview.ar.placementHit
-import io.github.sceneview.gesture.rememberOnGestureListener
+import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.loaders.ModelLoader
 import io.github.sceneview.model.ModelInstance
 import io.github.sceneview.model.model
@@ -401,9 +401,9 @@ private fun ARPlacementScreen(
                 return@rememberOnGestureListener
             }
             val anchor = placementHit(
-                frame = frame,
-                x = event.x,
-                y = event.y,
+                frame,
+                event.x,
+                event.y,
                 instantPlacement = false
             )?.createAnchorOrNull()
 

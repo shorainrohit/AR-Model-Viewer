@@ -60,8 +60,8 @@ import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
+import com.google.ar.core.Session
 import io.github.sceneview.ar.ARSceneView
-import io.github.sceneview.ar.arcore.createAnchorOrNull
 import io.github.sceneview.ar.placementHit
 import io.github.sceneview.rememberOnGestureListener
 import io.github.sceneview.loaders.ModelLoader
@@ -376,6 +376,7 @@ private fun ARPlacementScreen(
     val modelLoader = rememberModelLoader(engine)
     val modelState = rememberLocalModelState(modelLoader, modelFile)
     val latestFrame = remember { AtomicReference<Frame?>(null) }
+    val latestSession = remember { AtomicReference<Session?>(null) }
     var placedAnchor by remember { mutableStateOf<Anchor?>(null) }
     var status by remember { mutableStateOf("Move the phone slowly to find a floor or table.") }
     var trackingMessage by remember { mutableStateOf<String?>(null) }
@@ -385,6 +386,7 @@ private fun ARPlacementScreen(
         onDispose {
             latestAnchor?.detach()
             latestFrame.set(null)
+            latestSession.set(null)
         }
     }
 
@@ -400,12 +402,22 @@ private fun ARPlacementScreen(
                 status = "AR tracking is not ready. Move the phone slowly and try again."
                 return@rememberOnGestureListener
             }
-            val anchor = placementHit(
+            val session = latestSession.get()
+            if (session == null) {
+                status = "AR session is not ready. Wait for the camera to start tracking."
+                return@rememberOnGestureListener
+            }
+            val hit = placementHit(
                 frame,
                 event.x,
                 event.y,
                 instantPlacement = false
-            )?.createAnchorOrNull()
+            )
+            // A session anchor is world-space. HitResult.createAnchor() instead creates an
+            // anchor associated with the detected trackable plane.
+            val anchor = hit?.let { result ->
+                runCatching { session.createAnchor(result.hitPose) }.getOrNull()
+            }
 
             if (anchor != null) {
                 placedAnchor?.detach()
@@ -423,8 +435,12 @@ private fun ARPlacementScreen(
             engine = engine,
             modelLoader = modelLoader,
             planeFindingMode = Config.PlaneFindingMode.HORIZONTAL,
-            planeRenderer = true,
-            onSessionUpdated = { _, frame -> latestFrame.set(frame) },
+            planeRenderer = placedAnchor == null,
+            onSessionUpdated = { session, frame ->
+                latestSession.set(session)
+                latestFrame.set(frame)
+                if (frame.camera.trackingState == TrackingState.TRACKING) trackingMessage = null
+            },
             onTrackingFailureChanged = { reason: TrackingFailureReason? ->
                 trackingMessage = reason?.name?.lowercase()?.replace('_', ' ')
             },
@@ -492,6 +508,21 @@ private fun ARPlacementScreen(
                         fontSize = 12.sp,
                         lineHeight = 17.sp
                     )
+                    if (placedAnchor != null) {
+                        Text(
+                            "WALK-AROUND TIP: Step back about 1–1.5 m, then move your phone and body sideways in a semicircle. Rotating your wrist in one spot will not show the model's sides.",
+                            color = Color(0xFFFFD2B0),
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+                    } else {
+                        Text(
+                            "For a stable test, place on a hard floor or rigid table in good light. Avoid beds, cushions and moving fabric.",
+                            color = Muted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
